@@ -2190,6 +2190,7 @@ button.wa.full{width:100%}
 .warow .watpl{flex:1; border-top:0; min-width:0} .warow .watpl span{display:none}
 .warow .waact{flex:0 0 auto; font-size:12px; font-weight:600; padding:6px 10px; border-radius:99px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer}
 .warow .waact.del{color:#DC2626; border-color:rgba(220,38,38,.4)}
+.warow .waact{display:inline-flex !important; width:auto !important; height:auto !important; white-space:nowrap}
 .watxt{width:100%; border:1.5px solid #1FA855; border-radius:12px; background:var(--card); padding:10px 11px; font-size:14px; line-height:1.55; color:var(--ink); resize:vertical; margin-top:8px}
 .watxt.rtl, .wabul.rtl{direction:rtl; text-align:right}
 .wains{display:flex; flex-wrap:wrap; gap:5px; margin-top:8px}
@@ -9383,7 +9384,7 @@ function bonChutes(){
 const FABDROP = {ENR:3, JN:2};
 function fabW(x){ return x.l - (x.t === "JN" ? FABDROP.JN : FABDROP.ENR); }
 
-const APP_VERSION = "15.23";   /* v15.23 : Messages WhatsApp : boutons Modifier / Supprimer sur chaque message */ //   /* v15.22 : Corbeille : un bon supprimé se restaure */ //   /* v15.21 : Rémunération : case à cocher Compté / Pas compté */ //   /* v15.20 : « Ne pas compter » s'applique au clic, sans fenêtre de raison */ //   /* v15.19 : Imane 4 % jusqu'à 25 000, 6 % au-delà */ //   /* v15.18 : Rémunération : exclure / compter un paiement ou une pose, listes « non comptés » */ //   /* v15.17 : Espace Hermes dans le panneau de gauche, sous Accueil */ //   /* v15.16 : rapport du directeur : une idée par ligne, sections repliables */ //   /* v15.15 : Espace Hermes : téléphone devant chaque bon, correction sur place, rapport redessiné */ //   /* v15.14 : Devis PDF au-dessus de Client dans « Modifier le bon » */ //   /* v15.13 : achats de tissu décidés d'abord sur le nombre de commandes (min 3) */ //   /* v15.12 : Imane signale les formulaires à supprimer, Noureddine les revoit */ //   /* v15.11 : prix unitaire du bon (sans « HT ») dans Résumé et Mesures, lignes surlignées 1 sur 2 */
+const APP_VERSION = "15.24";   /* v15.24 : Messages WhatsApp : supprimer aussi les messages automatiques */ //   /* v15.23 : Messages WhatsApp : boutons Modifier / Supprimer sur chaque message */ //   /* v15.22 : Corbeille : un bon supprimé se restaure */ //   /* v15.21 : Rémunération : case à cocher Compté / Pas compté */ //   /* v15.20 : « Ne pas compter » s'applique au clic, sans fenêtre de raison */ //   /* v15.19 : Imane 4 % jusqu'à 25 000, 6 % au-delà */ //   /* v15.18 : Rémunération : exclure / compter un paiement ou une pose, listes « non comptés » */ //   /* v15.17 : Espace Hermes dans le panneau de gauche, sous Accueil */ //   /* v15.16 : rapport du directeur : une idée par ligne, sections repliables */ //   /* v15.15 : Espace Hermes : téléphone devant chaque bon, correction sur place, rapport redessiné */ //   /* v15.14 : Devis PDF au-dessus de Client dans « Modifier le bon » */ //   /* v15.13 : achats de tissu décidés d'abord sur le nombre de commandes (min 3) */ //   /* v15.12 : Imane signale les formulaires à supprimer, Noureddine les revoit */ //   /* v15.11 : prix unitaire du bon (sans « HT ») dans Résumé et Mesures, lignes surlignées 1 sur 2 */
 /* v15.06 : Devis PDF comme SAGE (A4), version du devis, boutons Devis PDF / Partager, lecture pour Hermes */
 
 /* Onglets du tableau de production */
@@ -17325,7 +17326,7 @@ function waBrouillonRend(recalc){
     '<div class="wabh"><b>' + esc(B.t.bloc === "libre" ? "Écrire un message" : B.t.why) + '</b><span>' + esc(p.nom || telAffiche(p.tel || "")) + '</span>' +
       '<button type="button" class="waclose" data-waclose aria-label="Fermer">✕</button></div>' +
     '<label class="wachoix"><span>Message</span><select id="waChoix">' +
-      Object.keys(WA_MSG_DEF).concat((WA.perso || []).filter(x => x && !x.sup).map(x => x.id)).map(k =>
+      Object.keys(WA_MSG_DEF).filter(k => (WA.supDef || []).indexOf(k) < 0).concat((WA.perso || []).filter(x => x && !x.sup).map(x => x.id)).map(k =>
         '<option value="' + esc(k) + '"' + (k === B.cle ? ' selected' : '') + '>' + esc(waLabel(k)) + (waMsgPerso(k) ? ' (à moi)' : '') + '</option>').join("") +
     '</select></label>' +
     '<div class="waseg"><button type="button" data-walang="fr" aria-pressed="' + (B.lang === "fr") + '">Français</button>' +
@@ -18062,11 +18063,13 @@ function renderWaMsgs(){
   box.innerHTML =
     '<div class="wacard"><div class="walab wahead">Les messages' +
       '<button type="button" class="waplus" data-wanewmsg aria-label="Nouveau message">+ Nouveau</button></div>' +
-      Object.keys(WA_MSG_DEF).map(k => '<div class="warow"><button type="button" class="watpl" data-waed="' + k + '"><b>' + esc(WA_MSG_DEF[k].lab) +
+      Object.keys(WA_MSG_DEF).filter(k => (WA.supDef || []).indexOf(k) < 0).map(k => '<div class="warow"><button type="button" class="watpl" data-waed="' + k + '"><b>' + esc(WA_MSG_DEF[k].lab) +
         '</b><small>' + esc(WA_MSG_DEF[k].quand) + ' · ' + waVersions(k, "fr").length + ' version' + (waVersions(k, "fr").length > 1 ? 's' : '') +
         (WA.msg[k] ? ' · modifié' : '') + '</small><span>›</span></button>' +
         '<button type="button" class="waact" data-waed="' + k + '">✏️ Modifier</button>' +
-        (WA.msg[k] ? '<button type="button" class="waact del" data-waorig="' + k + '" title="Message automatique : on ne peut que remettre le texte d\'origine">↺ Origine</button>' : '') + '</div>').join("") +
+        (WA.msg[k] ? '<button type="button" class="waact" data-waorig="' + k + '" ">↺ Origine</button>' : '') +
+        '<button type="button" class="waact del" data-wasupd="' + k + '">🗑 Supprimer</button></div>').join("") +
+      ((WA.supDef || []).length ? '<div class="warow"><button type="button" class="waact" data-wasupback style="margin:8px 0">↩ Remettre les messages supprimés (' + WA.supDef.length + ')</button></div>' : '') +
       (WA.perso || []).filter(x => x && !x.sup).map(m => '<div class="warow"><button type="button" class="watpl" data-waed="' + esc(m.id) + '"><b>' + esc(m.lab || "Message") +
         '</b><small>ajouté · à choisir dans un brouillon ou depuis une fiche · ' + waVersions(m.id, "fr").length + ' version' +
         (waVersions(m.id, "fr").length > 1 ? 's' : '') + '</small><span>›</span></button>' +
@@ -18338,10 +18341,24 @@ $("prosSheet").addEventListener("click", e => {
     });
     return;
   }
+  const sd = e.target.closest("[data-wasupd]");
+  if (sd){
+    const k = sd.dataset.wasupd;
+    ask("Supprimer ce message ?", "« " + ((WA_MSG_DEF[k] || {}).lab || k) + " » disparaît de la liste et des brouillons.", () => {
+      WA.supDef = (WA.supDef || []).filter(x => x !== k).concat([k]); delete WA.msg[k]; waSave(); renderWaMsgs(); toast("Message supprimé");
+    });
+    return;
+  }
+  if (e.target.closest("[data-wasupback]")){
+    ask("Remettre les messages supprimés ?", "Les messages automatiques supprimés reviennent avec leur texte d'origine.", () => {
+      WA.supDef = []; waSave(); renderWaMsgs(); toast("Messages remis");
+    });
+    return;
+  }
   const og = e.target.closest("[data-waorig]");
   if (og){
     const k = og.dataset.waorig;
-    ask("Remettre le texte d'origine ?", "Tes modifications de « " + ((WA_MSG_DEF[k] || {}).lab || k) + " » seront effacées. Ce message automatique ne peut pas être supprimé (il sert aux relances).", () => {
+    ask("Remettre le texte d'origine ?", "Tes modifications de « " + ((WA_MSG_DEF[k] || {}).lab || k) + " » seront effacées.", () => {
       delete WA.msg[k]; waSave(); renderWaMsgs(); toast("Texte d'origine remis");
     });
     return;
