@@ -2670,6 +2670,10 @@ button.wagoal{width:100%; text-align:left; cursor:pointer}
 .hcamt b span{font-family:"Archivo",sans-serif; font-size:14px; font-weight:700}
 .hcamt small{display:block; font-size:11px; color:var(--muted); margin-top:1px}
 .hcamt.rien b{color:var(--muted); font-size:15px}
+.hcprod{display:block; margin:10px 13px 0; padding:7px 10px; border-radius:9px; background:#FFF1E0; color:#8A4700; font-size:12.5px; line-height:1.45; text-align:left}
+.hcprod b{font-weight:700}
+.hcprod.fin{background:var(--bg); color:var(--muted)}
+.hcprod.r{background:var(--accent-soft); color:var(--accent)}
 .hcliv{text-align:right; font-size:11.5px; color:var(--muted)}
 .hcliv b{display:block; font-family:"IBM Plex Mono",monospace; font-size:13.5px; color:var(--ink)}
 .hcliv em{font-style:normal; font-weight:700}
@@ -4481,6 +4485,12 @@ button.wagoal{width:100%; text-align:left; cursor:pointer}
     <div class="field">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input id="histSearch" type="search" placeholder="Client, numéro, téléphone ou tissu" autocomplete="off">
+    </div>
+    <div class="hsort" id="histRef" style="margin-top:10px"><span>Date de</span>
+      <button type="button" class="prchip" data-r="crea">Création du devis</button>
+      <button type="button" class="prchip" data-r="production"><i style="background:#EA7A00"></i>Mise en production</button>
+      <button type="button" class="prchip" data-r="pret"><i style="background:#1F5FD1"></i>Prêt</button>
+      <button type="button" class="prchip" data-r="livre"><i style="background:#12833F"></i>Livré</button>
     </div>
     <div class="hseg" id="histPer">
       <button type="button" data-p="tous" aria-pressed="true">Tout</button>
@@ -7797,7 +7807,7 @@ $("homeTodo").addEventListener("click", e => {
     $("cutSheet").querySelector(".sheet-body").scrollTop = 0;
     return;
   }
-  if (g === "hist"){ histSort = "ech"; LS.set("mst_histsort", "ech"); histFilter = "all"; renderHist(); nav("histSheet"); return; }
+  if (g === "hist"){ histRef = "crea"; LS.set("mst_histref", histRef); histSort = "ech"; LS.set("mst_histsort", "ech"); histFilter = "all"; renderHist(); nav("histSheet"); return; }
   if (g === "pay"){ if (!payAllowed()) return; payVue = "attendre"; payChip = "tous"; payBon = ""; renderPay(); nav("paySheet"); return; }
   if (g === "note"){ if (!noteAllowed()) return; renderNote(); nav("noteSheet"); return; }
   if (g === "pros"){ if (!prosAllowed()) return; WA_TAB = "today"; prosFormOuvre(false); waRendTout(); nav("prosSheet"); return; }
@@ -8783,6 +8793,49 @@ function dureeReelle(o){
           jours: Math.max(0, Math.round((fin - prod) / 86400000)),
           ouvres: ouvresEntre(prod, fin)};
 }
+/* v15.25 : le moment où un bon est entré dans un état, lu dans son journal.
+   Production : le premier passage depuis le dernier retour en devis ; une fenêtre
+   décochée (prêt puis production) ne remet donc pas le compteur à zéro.
+   Prêt et livré : le dernier passage, si le bon en est toujours là ou au-delà.
+   Rien n'est deviné : null si le journal ne le dit pas. */
+function passageEtat(o, k){
+  const rang = {devis:0, production:1, pret:2, livre:3}, et = etatDe(o);
+  if (!o || !rang[k] || rang[et] < rang[k]) return null;
+  let r = null;
+  (Array.isArray(o.log) ? o.log : []).forEach(e => {
+    if (!e || e.kind !== "etat" || !e.at) return;
+    if (e.etat === "devis"){ r = null; return; }
+    if (e.etat !== k) return;
+    if (k === "production" && r) return;
+    r = {at:e.at, by:e.by || ""};
+  });
+  return r;
+}
+function joursEntre(a, b){
+  const x = new Date(a), y = new Date(b); x.setHours(12, 0, 0, 0); y.setHours(12, 0, 0, 0);
+  return Math.max(0, Math.round((y - x) / 86400000));
+}
+/* La ligne « en production depuis » de la carte. */
+function ligneProd(o){
+  const et = etatDe(o);
+  if (et === "devis") return "";
+  const p = passageEtat(o, "production");
+  const jc = t => jourCourtLiv(jourISO(new Date(t)));
+  if (!p) return et === "production" ? '<span class="hcprod fin">Date de mise en production inconnue</span>' : "";
+  const par = p.by ? "  ·  par " + esc(nomDe(p.by)) : "";
+  if (et === "production"){
+    const n = joursEntre(p.at, Date.now()), e = echEtat(o);
+    return '<span class="hcprod' + (e && e.j < 0 ? " r" : "") + '">En production depuis <b>' + jc(p.at) + '</b>  ·  <b>' +
+      (n ? n + " jour" + (n > 1 ? "s" : "") : "aujourd'hui") + '</b>' + par + '</span>';
+  }
+  const pr = passageEtat(o, "pret"), lv = passageEtat(o, "livre");
+  const f = (pr && pr.at >= p.at) ? pr : ((lv && lv.at >= p.at) ? lv : null);
+  const n = f ? joursEntre(p.at, f.at) : 0;
+  return '<span class="hcprod fin">En production le <b>' + jc(p.at) + '</b>' +
+    (f ? '  ·  ' + (f === pr ? "prêt" : "livré") + ' le <b>' + jc(f.at) + '</b>  ·  ' +
+      (n ? n + " jour" + (n > 1 ? "s" : "") : "le jour même") : '') +
+    (f === pr && lv && lv.at >= pr.at ? '  ·  livré le <b>' + jc(lv.at) + '</b>' : '') + '</span>';
+}
 function jjmm(iso){
   const a = String(iso || "").split("-");
   return a.length === 3 ? a[2] + "/" + a[1] : String(iso || "");
@@ -8816,10 +8869,23 @@ function echSuffix(o){
   const soon = histSort === "ech" ? " soon" : "";
   return '<span class="hech' + soon + '">' + (o.pose === "Livraison" ? "Livr." : "Pose") + " " + j + '</span>';
 }
+/* v15.25 : la date que regardent la période, le tri et les titres de jour. */
+let histRef = LS.get("mst_histref", "crea");
+if (["crea","production","pret","livre"].indexOf(histRef) < 0) histRef = "crea";
+function histDate(o){
+  if (histRef === "crea") return new Date(o.date || 0);
+  const p = passageEtat(o, histRef);
+  return new Date(p ? p.at : NaN);
+}
+/* Un bon qui n'a pas encore atteint l'état choisi ne figure pas dans la liste. */
+function histRefOk(o){
+  const rang = {devis:0, production:1, pret:2, livre:3};
+  return histRef === "crea" || rang[etatDe(o)] >= rang[histRef];
+}
 let histDu = "", histAu = "";
 /* Le bon est retenu si sa date tombe dans la fenêtre choisie. */
 function dansPeriodeHist(o){
-  const d = new Date(o.date || 0);
+  const d = histDate(o);
   if (isNaN(d.getTime())) return false;
   if (histDu && d < new Date(histDu + "T00:00:00")) return false;
   if (histAu && d > new Date(histAu + "T23:59:59")) return false;
@@ -8828,10 +8894,11 @@ function dansPeriodeHist(o){
 
 let histDossier = "tous";
 let histPer = LS.get("mst_histper", "tous");
-/* La période regarde la date du bon. */
+/* La période regarde la date choisie : création, production, prêt ou livré. */
 function dansPerHist(o){
+  if (!histRefOk(o)) return false;
   if (histPer === "tous") return true;
-  const d = new Date(o.date || 0);
+  const d = histDate(o);
   if (isNaN(d.getTime())) return false;
   const n = new Date();
   if (histPer === "mois") return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth();
@@ -8898,7 +8965,7 @@ function renderHist(){
     const hay = [o.nom, o.num, o.tel, o.author, (o.refs || []).join(" ")].join(" ").toLowerCase();
     return hay.includes(q);
   });
-  if (histSort !== "ech") list = list.slice().sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+  if (histSort !== "ech") list = list.slice().sort((a, b) => (histDate(b).getTime() || 0) - (histDate(a).getTime() || 0));
   /* Tri par échéance : la plus proche en tête, les bons sans date à la fin.
      Une échéance passée reste devant, c'est un retard qu'il faut voir. */
   if (histSort === "ech"){
@@ -8911,13 +8978,14 @@ function renderHist(){
     });
   }
   [...$("histSort").querySelectorAll("button")].forEach(x => x.setAttribute("aria-pressed", String(x.dataset.s === histSort)));
+  [...$("histRef").querySelectorAll("button")].forEach(x => x.setAttribute("aria-pressed", String(x.dataset.r === histRef)));
   [...$("histPer").children].forEach(x => x.setAttribute("aria-pressed", String(x.dataset.p === histPer)));
   $("histPeriode").hidden = histPer !== "periode";
   $("histD1").value = histDu; $("histD2").value = histAu;
 
   /* Les puces comptent les bons de la période choisie. */
   const base = all.filter(o => dansPerHist(o));
-  const cnt = f => base.filter(o => {
+  const cnt = f => (f === "devis" && histRef !== "crea") ? all.filter(o => etatDe(o) === "devis").length : base.filter(o => {
     if (f === "all") return true;
     if (f === "mine") return USER && o.author === USER.login;
     if (f === "paye") return paySolde(o);
@@ -8952,8 +9020,9 @@ function renderHist(){
       if (e.j <= 7) return ["c", "Cette semaine"];
       return ["d", "Plus tard"];
     }
-    const d = new Date(o.date || 0);
-    return isNaN(d.getTime()) ? ["?", "Sans date"] : [d.toDateString(), jourTitre(d)];
+    const d = histDate(o);
+    const pre = {crea:"", production:"En production · ", pret:"Prêt · ", livre:"Livré · "}[histRef];
+    return isNaN(d.getTime()) ? ["?", histRef === "crea" ? "Sans date" : "Date inconnue"] : [d.toDateString(), pre + jourTitre(d)];
   };
   const nbG = {};
   list.forEach(o => { const g = groupe(o)[0]; nbG[g] = (nbG[g] || 0) + 1; });
@@ -9000,7 +9069,7 @@ function histCarte(o, fmt2){
         '<button class="hco" type="button" data-open="' + o.id + '">' +
           '<span class="hcav">' + esc(initiales(o.nom)) + '</span>' +
           '<span class="hcnm"><b>' + esc(o.nom || "Client sans nom") + '</b>' +
-            '<small>' + esc(o.num || "") + (o.author ? '  ·  ' + esc(nomDe(o.author)) : '') + '  ·  ' + pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + '</small></span>' +
+            '<small>' + esc(o.num || "") + (o.author ? '  ·  ' + esc(nomDe(o.author)) : '') + '  ·  créé ' + pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + '</small></span>' +
         '</button>' +
         '<span class="etatsel ' + et + '">' +
           '<select data-etat="' + o.id + '" aria-label="État de la commande">' +
@@ -9020,6 +9089,7 @@ function histCarte(o, fmt2){
               (e ? '<em class="' + e.cls + '">' + e.txt + '</em>' : '') + '</span>'
             : '<span class="hcliv">Échéance<b>—</b></span>') +
         '</span>' +
+        ligneProd(o) +                         /* v15.25 */
         ((av.tube.tot || av.fen.tot)
           ? '<span class="hcpg">' +
               '<div><span>Tubes <b>' + av.tube.fait + '/' + av.tube.tot + '</b></span>' + hBarre(av.tube.fait, av.tube.tot) + '</div>' +
@@ -9092,6 +9162,18 @@ $("histFilters").addEventListener("click", e => {
   const b = e.target.closest("button[data-f]");
   if (!b) return;
   histFilter = (histFilter === b.dataset.f && b.dataset.f !== "all") ? "all" : b.dataset.f;
+  /* Un devis n'a que sa date de création. */
+  if (histFilter === "devis" && histRef !== "crea"){ histRef = "crea"; LS.set("mst_histref", histRef); }
+  renderHist();
+});
+$("histRef").addEventListener("click", e => {
+  const b = e.target.closest("button[data-r]");
+  if (!b) return;
+  histRef = b.dataset.r;
+  LS.set("mst_histref", histRef);
+  if (histRef !== "crea" && histFilter === "devis") histFilter = "all";
+  /* Choisir une date, c'est vouloir la liste rangée par cette date. */
+  histSort = "recent"; LS.set("mst_histsort", histSort);
   renderHist();
 });
 $("histPer").addEventListener("click", e => {
@@ -9384,7 +9466,7 @@ function bonChutes(){
 const FABDROP = {ENR:3, JN:2};
 function fabW(x){ return x.l - (x.t === "JN" ? FABDROP.JN : FABDROP.ENR); }
 
-const APP_VERSION = "15.24";   /* v15.24 : Messages WhatsApp : supprimer aussi les messages automatiques */ //   /* v15.23 : Messages WhatsApp : boutons Modifier / Supprimer sur chaque message */ //   /* v15.22 : Corbeille : un bon supprimé se restaure */ //   /* v15.21 : Rémunération : case à cocher Compté / Pas compté */ //   /* v15.20 : « Ne pas compter » s'applique au clic, sans fenêtre de raison */ //   /* v15.19 : Imane 4 % jusqu'à 25 000, 6 % au-delà */ //   /* v15.18 : Rémunération : exclure / compter un paiement ou une pose, listes « non comptés » */ //   /* v15.17 : Espace Hermes dans le panneau de gauche, sous Accueil */ //   /* v15.16 : rapport du directeur : une idée par ligne, sections repliables */ //   /* v15.15 : Espace Hermes : téléphone devant chaque bon, correction sur place, rapport redessiné */ //   /* v15.14 : Devis PDF au-dessus de Client dans « Modifier le bon » */ //   /* v15.13 : achats de tissu décidés d'abord sur le nombre de commandes (min 3) */ //   /* v15.12 : Imane signale les formulaires à supprimer, Noureddine les revoit */ //   /* v15.11 : prix unitaire du bon (sans « HT ») dans Résumé et Mesures, lignes surlignées 1 sur 2 */
+const APP_VERSION = "15.25";   /* v15.25 : Historique : date de passage en production, filtre par date de production / prêt / livré */   /* v15.24 : Messages WhatsApp : supprimer aussi les messages automatiques */ //   /* v15.23 : Messages WhatsApp : boutons Modifier / Supprimer sur chaque message */ //   /* v15.22 : Corbeille : un bon supprimé se restaure */ //   /* v15.21 : Rémunération : case à cocher Compté / Pas compté */ //   /* v15.20 : « Ne pas compter » s'applique au clic, sans fenêtre de raison */ //   /* v15.19 : Imane 4 % jusqu'à 25 000, 6 % au-delà */ //   /* v15.18 : Rémunération : exclure / compter un paiement ou une pose, listes « non comptés » */ //   /* v15.17 : Espace Hermes dans le panneau de gauche, sous Accueil */ //   /* v15.16 : rapport du directeur : une idée par ligne, sections repliables */ //   /* v15.15 : Espace Hermes : téléphone devant chaque bon, correction sur place, rapport redessiné */ //   /* v15.14 : Devis PDF au-dessus de Client dans « Modifier le bon » */ //   /* v15.13 : achats de tissu décidés d'abord sur le nombre de commandes (min 3) */ //   /* v15.12 : Imane signale les formulaires à supprimer, Noureddine les revoit */ //   /* v15.11 : prix unitaire du bon (sans « HT ») dans Résumé et Mesures, lignes surlignées 1 sur 2 */
 /* v15.06 : Devis PDF comme SAGE (A4), version du devis, boutons Devis PDF / Partager, lecture pour Hermes */
 
 /* Onglets du tableau de production */
