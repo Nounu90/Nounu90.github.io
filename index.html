@@ -2670,6 +2670,9 @@ button.wagoal{width:100%; text-align:left; cursor:pointer}
 .hcamt b span{font-family:"Archivo",sans-serif; font-size:14px; font-weight:700}
 .hcamt small{display:block; font-size:11px; color:var(--muted); margin-top:1px}
 .hcamt.rien b{color:var(--muted); font-size:15px}
+.hcpg div .hcdt{display:block; margin-top:5px; font-size:11.5px; line-height:1.5; color:var(--muted); text-align:left}
+.hcdt i{display:block; font-style:normal}
+.hcdt b{font-weight:700; color:var(--ink)}
 .hcprod{display:block; margin:10px 13px 0; padding:7px 10px; border-radius:9px; background:#FFF1E0; color:#8A4700; font-size:12.5px; line-height:1.45; text-align:left}
 .hcprod b{font-weight:700}
 .hcprod.fin{background:var(--bg); color:var(--muted)}
@@ -8815,6 +8818,34 @@ function joursEntre(a, b){
   const x = new Date(a), y = new Date(b); x.setHours(12, 0, 0, 0); y.setHours(12, 0, 0, 0);
   return Math.max(0, Math.round((y - x) / 86400000));
 }
+/* v15.26 : les jours où les tubes ont été coupés et les fenêtres fabriquées.
+   Une ligne par jour de saisie. Seules les cases encore cochées comptent,
+   à la date de leur dernier appui ; sans trace au journal, on le dit. */
+function joursFaits(o, kinds, cles){
+  const der = {};
+  (Array.isArray(o.log) ? o.log : []).forEach(e => {
+    if (!e || !e.k || !e.at || kinds.indexOf(e.kind || "fab") < 0) return;
+    if (!der[e.k] || e.at >= der[e.k].at) der[e.k] = e;
+  });
+  const par = {};
+  cles.forEach(k => {
+    const e = der[k], j = e && e.on ? jourISO(new Date(e.at)) : "";
+    const g = par[j] = par[j] || {iso:j, n:0, qui:[]};
+    g.n++;
+    if (j && e.by && g.qui.indexOf(e.by) < 0) g.qui.push(e.by);
+  });
+  return Object.keys(par).sort((a, b) => !a ? 1 : !b ? -1 : a < b ? -1 : 1).map(j => par[j]);
+}
+function lignesFaits(o, quoi){
+  const tube = quoi === "tube";
+  const ok = tube ? tubesFaits(o) : faites(o);
+  const cles = (tube ? coupesTube(o) : ordDims(o)).map(x => x.key).filter(k => ok.indexOf(k) >= 0);
+  if (!cles.length) return "";
+  const mot = n => n + (tube ? (n > 1 ? " coupés" : " coupé") : (n > 1 ? " faites" : " faite"));
+  return '<span class="hcdt">' + joursFaits(o, tube ? ["tube", "livr"] : ["fab"], cles).map(g =>
+    '<i><b>' + (g.iso ? jourCourtLiv(g.iso) : "date inconnue") + '</b>  ·  ' + mot(g.n) +
+    (g.qui.length ? "  ·  " + esc(g.qui.map(nomDe).join(", ")) : "") + '</i>').join("") + '</span>';
+}
 /* La ligne « en production depuis » de la carte. */
 function ligneProd(o){
   const et = etatDe(o);
@@ -9092,8 +9123,8 @@ function histCarte(o, fmt2){
         ligneProd(o) +                         /* v15.25 */
         ((av.tube.tot || av.fen.tot)
           ? '<span class="hcpg">' +
-              '<div><span>Tubes <b>' + av.tube.fait + '/' + av.tube.tot + '</b></span>' + hBarre(av.tube.fait, av.tube.tot) + '</div>' +
-              '<div><span>Fenêtres <b>' + av.fen.fait + '/' + av.fen.tot + '</b></span>' + hBarre(av.fen.fait, av.fen.tot) + '</div>' +
+              '<div><span>Tubes <b>' + av.tube.fait + '/' + av.tube.tot + '</b></span>' + hBarre(av.tube.fait, av.tube.tot) + lignesFaits(o, "tube") + '</div>' +
+              '<div><span>Fenêtres <b>' + av.fen.fait + '/' + av.fen.tot + '</b></span>' + hBarre(av.fen.fait, av.fen.tot) + lignesFaits(o, "fen") + '</div>' +
             '</span>'
           : '') +
         '<span class="hcwhat">' + (storesParType(o).map(esc).join("  ·  ") || "Aucun store") + '</span>' +
@@ -9466,7 +9497,7 @@ function bonChutes(){
 const FABDROP = {ENR:3, JN:2};
 function fabW(x){ return x.l - (x.t === "JN" ? FABDROP.JN : FABDROP.ENR); }
 
-const APP_VERSION = "15.25";   /* v15.25 : Historique : date de passage en production, filtre par date de production / prêt / livré */   /* v15.24 : Messages WhatsApp : supprimer aussi les messages automatiques */ //   /* v15.23 : Messages WhatsApp : boutons Modifier / Supprimer sur chaque message */ //   /* v15.22 : Corbeille : un bon supprimé se restaure */ //   /* v15.21 : Rémunération : case à cocher Compté / Pas compté */ //   /* v15.20 : « Ne pas compter » s'applique au clic, sans fenêtre de raison */ //   /* v15.19 : Imane 4 % jusqu'à 25 000, 6 % au-delà */ //   /* v15.18 : Rémunération : exclure / compter un paiement ou une pose, listes « non comptés » */ //   /* v15.17 : Espace Hermes dans le panneau de gauche, sous Accueil */ //   /* v15.16 : rapport du directeur : une idée par ligne, sections repliables */ //   /* v15.15 : Espace Hermes : téléphone devant chaque bon, correction sur place, rapport redessiné */ //   /* v15.14 : Devis PDF au-dessus de Client dans « Modifier le bon » */ //   /* v15.13 : achats de tissu décidés d'abord sur le nombre de commandes (min 3) */ //   /* v15.12 : Imane signale les formulaires à supprimer, Noureddine les revoit */ //   /* v15.11 : prix unitaire du bon (sans « HT ») dans Résumé et Mesures, lignes surlignées 1 sur 2 */
+const APP_VERSION = "15.26";   /* v15.26 : Historique : dates de coupe des tubes et de fabrication des fenêtres */   /* v15.25 : Historique : date de passage en production, filtre par date de production / prêt / livré */   /* v15.24 : Messages WhatsApp : supprimer aussi les messages automatiques */ //   /* v15.23 : Messages WhatsApp : boutons Modifier / Supprimer sur chaque message */ //   /* v15.22 : Corbeille : un bon supprimé se restaure */ //   /* v15.21 : Rémunération : case à cocher Compté / Pas compté */ //   /* v15.20 : « Ne pas compter » s'applique au clic, sans fenêtre de raison */ //   /* v15.19 : Imane 4 % jusqu'à 25 000, 6 % au-delà */ //   /* v15.18 : Rémunération : exclure / compter un paiement ou une pose, listes « non comptés » */ //   /* v15.17 : Espace Hermes dans le panneau de gauche, sous Accueil */ //   /* v15.16 : rapport du directeur : une idée par ligne, sections repliables */ //   /* v15.15 : Espace Hermes : téléphone devant chaque bon, correction sur place, rapport redessiné */ //   /* v15.14 : Devis PDF au-dessus de Client dans « Modifier le bon » */ //   /* v15.13 : achats de tissu décidés d'abord sur le nombre de commandes (min 3) */ //   /* v15.12 : Imane signale les formulaires à supprimer, Noureddine les revoit */ //   /* v15.11 : prix unitaire du bon (sans « HT ») dans Résumé et Mesures, lignes surlignées 1 sur 2 */
 /* v15.06 : Devis PDF comme SAGE (A4), version du devis, boutons Devis PDF / Partager, lecture pour Hermes */
 
 /* Onglets du tableau de production */
